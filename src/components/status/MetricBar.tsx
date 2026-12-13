@@ -1,3 +1,4 @@
+import {metricStyle} from './metric-style';
 import type {LucideIcon} from 'lucide-react';
 import {cn} from '../../lib/utils';
 
@@ -19,8 +20,8 @@ interface MetricBarProps {
 
 export const MetricBar = ({type, value, label, icon: Icon, detail}: MetricBarProps) => {
     const safeValue = Number.isFinite(value) ? Math.max(0, Math.min(value ?? 0, 100)) : 0;
-    const barColor = safeValue >= 90 ? 'bg-danger' : safeValue >= 75 ? 'bg-warning' : metricColors[type];
-    const textColor = safeValue >= 90 ? 'text-danger' : safeValue >= 75 ? 'text-warning' : 'text-content-secondary';
+    const {bar, text: textColor} = metricStyle(safeValue);
+    const barColor = bar || metricColors[type];
     return (
         <div className="flex h-6 w-full items-center gap-1 tabular-nums text-xs" title={detail}>
             <div className={cn('flex w-14 shrink-0 items-center gap-1.5 font-semibold', textColor)}>

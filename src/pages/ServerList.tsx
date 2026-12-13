@@ -1,4 +1,4 @@
-import {type FC, type ReactNode, useMemo, useState} from 'react';
+import {type FC, type ReactNode, useSyncExternalStore, useMemo, useState} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
 import {useQuery} from '@tanstack/react-query';
 import {
@@ -16,12 +16,14 @@ import {
     Thermometer,
     UnlinkIcon
 } from 'lucide-react';
+import {ListSearch} from '../components/ListSearch';
 import {pika} from '../api';
 import {POLLING_INTERVALS} from '../constants';
 import type {LatestMetrics, TagsResponse} from '../types';
 import {cn, formatBytes, formatTraffic, formatSpeed, formatUptime, isExpired, isExpiringSoon} from '../lib/utils';
 import {AgentExpiryBadge, AgentOfflineState, Card, ErrorState, LoadingSpinner, MetricBar, StatCard, StatusSummary} from '../components/index';
-import {hasAgentResourcePressure, isAgentOnline, isAgentTrafficNearLimit, type AgentWithMetrics} from '../domain/agents/agent-view-model';
+import {CompactAgentTable} from '../components/status/CompactAgentTable';
+import {matchesAgent, hasAgentResourcePressure, isAgentOnline, isAgentTrafficNearLimit, type AgentWithMetrics} from '../domain/agents/agent-view-model';
 import PublicPageContainer from '../layouts/PublicPageContainer';
 
 /* ========================================== 共享辅助函数 ========================================== */
@@ -43,13 +45,35 @@ const calculateDiskUsage = (metrics?: LatestMetrics) => {
     return metrics.disk.usagePercent;
 };
 
-const getTemperatures = (metrics?: LatestMetrics) => {
-    if (!metrics?.temperature || metrics.temperature.length === 0) {
-        return [];
-    }
-    // 返回所有温度数据
-    return [...metrics.temperature].sort((a, b) => a.type.localeCompare(b.type));
+const desktop = window.matchMedia('(min-width: 80rem)');
+const subscribeDesktop = (notify: () => void) => {
+    desktop.addEventListener('change', notify);
+    return () => desktop.removeEventListener('change', notify);
 };
+const views = {auto: '自动', detail: '详细', compact: '列表', cards: '卡片'};
+type View = keyof typeof views;
+const viewKey = 'pika.serverView';
+function savedView(): View {
+    try {
+        const value = localStorage.getItem(viewKey);
+        if (value === 'detail' || value === 'compact' || value === 'cards') return value;
+    } catch { /* 禁用存储时使用响应式布局 */ }
+    return 'auto';
+}
+
+function Temperatures({metrics}: {metrics?: LatestMetrics}) {
+    if (!metrics?.temperature?.length) return null;
+    return (
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-content-secondary">
+            {[...metrics.temperature].sort((a, b) => a.type.localeCompare(b.type)).map((temp, index) => (
+                <span key={temp.sensorKey} className="inline-flex items-center gap-1 whitespace-nowrap">
+                    {index === 0 && <Thermometer className="size-3"/>}
+                    {temp.temperature.toFixed(1)}°C <span className="text-content-muted">{temp.type}</span>
+                </span>
+            ))}
+        </div>
+    );
+}
 
 const getTrafficProgressColor = (percent: number) => {
     if (percent >= 100) return 'bg-danger';
@@ -80,7 +104,7 @@ const ServerCard: FC<ServerCardProps> = ({server}) => {
     const diskTotal = server.metrics?.disk?.total ?? 0;
     const diskUsed = server.metrics?.disk?.used ?? 0;
     const {upload, download} = calculateNetworkSpeed(server.metrics);
-    const temperatures = getTemperatures(server.metrics);
+
     const netConn = server.metrics?.networkConnection;
     const traffic = server.trafficStats;
     const trafficUsagePercent = traffic?.enabled && traffic.limit > 0
@@ -171,19 +195,7 @@ const ServerCard: FC<ServerCardProps> = ({server}) => {
                                 icon={HardDrive}
                                 detail={`${formatBytes(diskUsed, 0)}/${formatBytes(diskTotal, 0)}`}
                             />
-                            {temperatures.length > 0 && (
-                                <div className="mt-1 flex flex-wrap items-center gap-2 pb-2 pt-1 tabular-nums text-xs">
-                                    <Thermometer className="w-3 h-3 text-warning"/>
-                                    {temperatures.map((temp, index) => (
-                                        <span key={index} className="flex items-center gap-1">
-                                        <span className="text-warning">{temp.temperature?.toFixed(1)}°C</span>
-                                        <span className="text-content-muted">{temp.type}</span>
-                                            {index < temperatures.length - 1 &&
-                                                <span className="text-line-strong">|</span>}
-                                    </span>
-                                    ))}
-                                </div>
-                            )}
+                            <Temperatures metrics={server.metrics}/>
                         </div>
                     ) : (
                         <div className="py-2"><AgentOfflineState compact/></div>
@@ -316,7 +328,20 @@ const ServerListEmpty = ({title, description, extra}: ServerListEmptyProps) => (
 
 const ServerList = () => {
     const navigate = useNavigate();
-    const [selectedTag, setSelectedTag] = useState<string>('');
+    const [search, setSearch] = useState('');
+    const [view, setView] = useState(savedView);
+    const wide = useSyncExternalStore(subscribeDesktop, () => desktop.matches);
+    const layout = view === 'auto' ? (wide ? 'detail' : 'cards') : view;
+    const [selectedTag, setTag] = useState('');
+    const [status, setStatus] = useState('all');
+    const setSelectedTag = (tag: string) => {
+        setTag(tag);
+        setStatus('all');
+    };
+    const changeStatus = (value: string) => {
+        if (selectedTag === 'ONLINE' || selectedTag === 'OFFLINE') setTag('');
+        setStatus(value);
+    };
 
     const {data: agents = [], isLoading, isError, refetch} = useQuery<AgentWithMetrics[]>({
         queryKey: ['agents', 'online'],
@@ -347,19 +372,23 @@ const ServerList = () => {
         return tags;
     }, [tagsData]);
 
-    // 过滤逻辑
-    const displayAgents = useMemo(() => {
-        if (selectedTag === 'ONLINE') {
-            return agents.filter(isAgentOnline);
-        } else if (selectedTag === 'OFFLINE') {
-            return agents.filter(a => !isAgentOnline(a));
-        } else if (selectedTag === 'EXPIRED') {
-            return agents.filter(a => a.expireTime > 0 && isExpired(a.expireTime));
-        } else if (selectedTag && selectedTag !== 'ALL') {
-            return agents.filter(a => a.tags?.map(t => t.toUpperCase()).includes(selectedTag));
-        }
-        return agents;
-    }, [agents, selectedTag]);
+    const {displayAgents, counts} = useMemo(() => {
+        const keyword = search.trim().toLowerCase();
+        const counts = new Map<string, number>();
+        const displayAgents = agents.filter(agent => {
+            if (!matchesAgent(agent, keyword)) return false;
+            const keys = new Set(['ALL', isAgentOnline(agent) ? 'ONLINE' : 'OFFLINE']);
+            if (isExpired(agent.expireTime)) keys.add('EXPIRED');
+            for (const tag of agent.tags ?? []) {
+                const key = tag.toUpperCase();
+                if (!Object.hasOwn(FILTER_LABELS, key)) keys.add(key);
+            }
+            for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+            return (!selectedTag || keys.has(selectedTag))
+                && (status === 'all' || keys.has(status.toUpperCase()));
+        });
+        return {displayAgents, counts};
+    }, [agents, selectedTag, search, status]);
 
     // 计算统计数据（基于过滤后的 displayAgents）
     const stats = useMemo(() => {
@@ -448,9 +477,6 @@ const ServerList = () => {
         );
     }
 
-    // debug
-    // displayAgents = Array.from({length:10}, ()=>displayAgents).flat();
-
     return (
         <PublicPageContainer className="space-y-4 py-4 sm:space-y-6 sm:py-8">
             {/* 统计卡片 */}
@@ -501,6 +527,21 @@ const ServerList = () => {
                 refreshLabel={`列表每 ${POLLING_INTERVALS.serverList / 1000} 秒自动刷新`}
             />
 
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <ListSearch label="搜索设备" placeholder="搜索设备名称、系统或标签" value={search} onChange={setSearch}/>
+                <div role="group" aria-label="设备视图" className="flex rounded-control border border-line bg-panel p-1">
+                    {(Object.keys(views) as View[]).map(key => (
+                        <button key={key} aria-pressed={view === key}
+                                className={cn('cursor-pointer rounded-control px-3 py-1 text-sm', view === key ? 'bg-brand-muted font-semibold text-brand' : 'text-content-secondary hover:bg-panel-hover')}
+                                onClick={() => {
+                                    setView(key);
+                                    setStatus('all');
+                                    try { localStorage.setItem(viewKey, key); } catch { /* 仅在当前页面生效 */ }
+                                }}>{views[key]}</button>
+                    ))}
+                </div>
+            </div>
+
             {/* 标签过滤器 */}
             {allTags.length > 1 && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -510,14 +551,8 @@ const ServerList = () => {
                     </div>
                     {allTags.map(tag => {
                         const tagKey = tag === 'ALL' ? '' : tag;
-                        let count = 0;
-                        if (tag === 'ALL') count = agents.length;
-                        else if (tag === 'ONLINE') count = agents?.filter(isAgentOnline).length;
-                        else if (tag === 'OFFLINE') count = agents?.filter(a => !isAgentOnline(a)).length;
-                        else if (tag === 'EXPIRED') count = agents?.filter(a => a.expireTime > 0 && isExpired(a.expireTime)).length;
-                        else count = agents?.filter(a => a.tags?.map(t => t.toUpperCase()).includes(tag)).length;
-
-                        if (count === 0 && tag !== 'ALL') return null;
+                        const count = counts.get(tag) ?? 0;
+                        if (!count && tag !== 'ALL' && tagKey !== selectedTag) return null;
 
                         return (
                             <button
@@ -544,17 +579,16 @@ const ServerList = () => {
             )}
 
             {/* 服务器列表 */}
-            {displayAgents.length === 0 ? (
+            {layout === 'compact' && agents.length > 0 ? (
+                <CompactAgentTable agents={displayAgents} status={status} onStatusChange={changeStatus}/>
+            ) : displayAgents.length === 0 ? (
                 <ServerListEmpty
-                    title={selectedTag ? '没有匹配的设备' : '暂无设备'}
-                    description={selectedTag ? `当前筛选条件“${FILTER_LABELS[selectedTag] ?? selectedTag}”下暂无设备` : '当前没有可展示的公开探针。'}
+                    title={selectedTag || search.trim() ? '没有匹配的设备' : '暂无设备'}
+                    description={search.trim() ? '请调整搜索词或筛选条件。' : selectedTag ? `当前筛选条件“${FILTER_LABELS[selectedTag] ?? selectedTag}”下暂无设备` : '当前没有可展示的公开探针。'}
                 />
-            ) : (
-                <>
-                    {/* 桌面端表格布局 */}
-                    <div
-                        className="hidden overflow-x-hidden rounded-card border border-line bg-panel shadow-card xl:block">
-                        <table className="w-full table-fixed border-collapse text-left">
+            ) : layout === 'detail' ? (
+                    <div className="overflow-x-auto rounded-card border border-line bg-panel shadow-card">
+                        <table className="w-full min-w-[1120px] table-fixed border-collapse text-left">
                             <thead>
                             <tr className="border-b border-line bg-panel-muted text-xs font-semibold text-content-muted">
                                 <th className="w-[19%] p-5 font-bold">设备</th>
@@ -576,7 +610,7 @@ const ServerList = () => {
                                 const diskTotal = server.metrics?.disk?.total ?? 0;
                                 const diskUsed = server.metrics?.disk?.used ?? 0;
                                 const {upload, download} = calculateNetworkSpeed(server.metrics);
-                                const temperatures = getTemperatures(server.metrics);
+
                                 const netConn = server.metrics?.networkConnection;
                                 const traffic = server.trafficStats;
                                 const trafficUsagePercent = traffic?.enabled && traffic.limit > 0
@@ -652,22 +686,7 @@ const ServerList = () => {
                                                         icon={HardDrive}
                                                         detail={`${formatBytes(diskUsed, 1)}/${formatBytes(diskTotal, 1)}`}
                                                     />
-                                                    {temperatures.length > 0 && (
-                                                        <div
-                                                            className="flex items-center gap-2 mt-1 text-xs tabular-nums flex-wrap">
-                                                            <Thermometer className="w-3 h-3 text-warning"/>
-                                                            {temperatures.map((temp, index) => (
-                                                                <span key={index} className="flex items-center gap-1">
-                                                                    <span
-                                                                        className="text-warning">{temp.temperature?.toFixed(1)}°C</span>
-                                                                    <span
-                                                                        className="text-content-muted">{temp.type}</span>
-                                                                    {index < temperatures.length - 1 &&
-                                                                        <span className="text-line-strong">|</span>}
-                                                                </span>
-                                                            ))}
-                                                        </div>
-                                                    )}
+                                                    <Temperatures metrics={server.metrics}/>
                                                 </div>
                                             ) : (
                                                 <AgentOfflineState/>
@@ -777,8 +796,8 @@ const ServerList = () => {
                         </table>
                     </div>
 
-                    {/* 移动端卡片布局 */}
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:hidden">
+            ) : (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                         {displayAgents.map(server => (
                             <ServerCard
                                 key={server.id}
@@ -786,7 +805,6 @@ const ServerList = () => {
                             />
                         ))}
                     </div>
-                </>
             )}
         </PublicPageContainer>
     );

@@ -1,7 +1,8 @@
 import {useMemo, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {useQuery} from '@tanstack/react-query';
-import {AlertTriangle, BarChart3, CheckCircle2, Globe, Loader2, Maximize2, Search, Shield, Zap} from 'lucide-react';
+import {AlertTriangle, BarChart3, CheckCircle2, Globe, Loader2, Maximize2, Shield, Zap} from 'lucide-react';
+import {ListSearch} from '../components/ListSearch';
 import {pika} from '../api';
 import type {MonitorSparklinePoint, PublicMonitor, PublicMonitorSparklinesResponse} from '../types';
 import {cn, formatDateTime} from '../lib/utils';
@@ -215,7 +216,7 @@ const MonitorList = () => {
 
         // 搜索过滤
         if (searchKeyword.trim()) {
-            const keyword = searchKeyword.toLowerCase();
+            const keyword = searchKeyword.trim().toLowerCase();
             result = result.filter(m =>
                 m.name.toLowerCase().includes(keyword) ||
                 canSearchMonitorTarget(m, keyword)
@@ -320,54 +321,17 @@ const MonitorList = () => {
             />
 
             {/* 过滤和搜索 */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
-                <div className="flex flex-wrap gap-4 items-center w-full md:w-auto">
-                    {/* 显示模式切换 */}
-                    <div className="flex items-center gap-1 rounded-control border border-line bg-panel-muted p-1">
-                        <span className="text-xs text-content-secondary px-2">卡片指标:</span>
-                        <button
-                            type="button"
-                            onClick={() => setDisplayMode('avg')}
-                            aria-pressed={displayMode === 'avg'}
-                            className={cn(
-                                "px-3 py-1.5 text-xs font-medium rounded transition-all flex items-center gap-1 cursor-pointer",
-                                displayMode === 'avg'
-                                    ? 'border border-brand/30 bg-brand-muted text-brand'
-                                    : 'text-content-secondary hover:text-content'
-                            )}
-                        >
-                            <BarChart3 className="w-3 h-3"/> 平均
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <ListSearch label="搜索服务名称或公开地址" placeholder="搜索服务名称或公开地址"
+                            value={searchKeyword} onChange={setSearchKeyword}/>
+                <div role="group" aria-label="响应时间指标" className="flex rounded-control border border-line bg-panel p-1">
+                    {([['avg', '平均响应', BarChart3], ['max', '最慢响应', Maximize2]] as const).map(([mode, label, Icon]) => (
+                        <button key={mode} type="button" onClick={() => setDisplayMode(mode)} aria-pressed={displayMode === mode}
+                                className={cn('flex cursor-pointer items-center gap-1.5 rounded-control px-3 py-1 text-sm',
+                                    displayMode === mode ? 'bg-brand-muted font-semibold text-brand' : 'text-content-secondary hover:bg-panel-hover')}>
+                            <Icon aria-hidden className="size-3.5"/>{label}
                         </button>
-                        <button
-                            type="button"
-                            onClick={() => setDisplayMode('max')}
-                            aria-pressed={displayMode === 'max'}
-                            className={cn(
-                                "px-3 py-1.5 text-xs font-medium rounded transition-all flex items-center gap-1 cursor-pointer",
-                                displayMode === 'max'
-                                    ? 'border border-brand/30 bg-brand-muted text-brand'
-                                    : 'text-content-secondary hover:text-content'
-                            )}
-                        >
-                            <Maximize2 className="w-3 h-3"/> 最差(Max)
-                        </button>
-                    </div>
-                </div>
-
-                {/* 搜索框 */}
-                <div className="relative w-full md:w-64">
-                    <div className="relative flex items-center rounded-control border border-line bg-panel focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20">
-                        <Search className="ml-3 h-4 w-4 text-content-muted"/>
-                        <label htmlFor="monitor-search" className="sr-only">搜索服务名称或公开地址</label>
-                        <input
-                            id="monitor-search"
-                            type="text"
-                            placeholder="搜索服务名称或地址..."
-                            value={searchKeyword}
-                            onChange={(e) => setSearchKeyword(e.target.value)}
-                            className="w-full border-none bg-transparent p-2.5 text-xs text-content placeholder:text-content-muted focus:outline-none focus:ring-0"
-                        />
-                    </div>
+                    ))}
                 </div>
             </div>
 

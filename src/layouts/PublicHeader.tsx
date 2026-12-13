@@ -1,21 +1,21 @@
 import {useEffect, useState} from 'react';
-import {Activity, LogIn, Menu, Moon, ServerIcon, Settings, Sun, X} from 'lucide-react';
-import {Link, NavLink} from 'react-router-dom';
+import {Globe, LogIn, Menu, Moon, MonitorDot, Settings, Sun, X} from 'lucide-react';
+import {Link, useLocation} from 'react-router-dom';
 import {getRuntimeConfig, pika} from '../api';
 import {useColorMode} from '../contexts/ColorMode';
 import {cn} from '../lib/utils';
 import PublicPageContainer from './PublicPageContainer';
 
 const navigation = [
-    {icon: ServerIcon, label: '设备监控', to: '/', end: true},
-    {icon: Activity, label: '服务监控', to: '/monitors', end: false},
+    {icon: MonitorDot, label: '设备监控', to: '/', section: '/servers/'},
+    {icon: Globe, label: '服务监控', to: '/monitors', section: '/monitors/'},
 ];
 
 const navigationStyles = {
     desktop: {
-        base: 'gap-2 py-2',
-        active: 'text-brand',
-        inactive: 'text-content-muted hover:text-content',
+        base: 'gap-2 rounded-control px-3.5 py-2.5',
+        active: 'bg-brand-muted font-semibold text-brand',
+        inactive: 'text-content-secondary hover:bg-panel-muted hover:text-content',
     },
     mobile: {
         base: 'gap-3 rounded-control border p-4',
@@ -44,37 +44,34 @@ interface AdminEntryProps {
     mobile?: boolean;
 }
 
-const PublicNavigation = ({mobile = false, onNavigate}: NavigationProps) => (
-    <nav className={mobile ? 'flex flex-col gap-3' : 'hidden items-center gap-4 md:flex'}>
-        {navigation.map(({icon: Icon, label, to, end}) => {
-            const styles = mobile ? navigationStyles.mobile : navigationStyles.desktop;
+const PublicNavigation = ({mobile = false, onNavigate}: NavigationProps) => {
+    const {pathname} = useLocation();
+    return (
+        <nav aria-label="主导航" className={mobile ? 'flex flex-col gap-3' : 'hidden items-center gap-1 md:flex'}>
+            {navigation.map(({icon: Icon, label, to, section}) => {
+                const isActive = pathname === to || pathname.startsWith(section);
+                const styles = mobile ? navigationStyles.mobile : navigationStyles.desktop;
 
-            return (
-                <NavLink
-                    key={to}
-                    to={to}
-                    end={end}
-                    onClick={onNavigate}
-                    className={({isActive}) => cn(
-                        'flex items-center text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
-                        styles.base,
-                        isActive ? styles.active : styles.inactive,
-                    )}
-                >
-                    {({isActive}) => (
-                        <>
-                            <Icon className={mobile ? 'h-5 w-5' : 'h-4 w-4'}/>
-                            <span className={cn(
-                                !mobile && 'relative after:absolute after:-bottom-2 after:inset-x-0 after:h-0.5 after:rounded-full after:transition-colors after:duration-200 after:content-[""]',
-                                !mobile && (isActive ? 'after:bg-brand' : 'after:bg-transparent'),
-                            )}>{label}</span>
-                        </>
-                    )}
-                </NavLink>
-            );
-        })}
-    </nav>
-);
+                return (
+                    <Link
+                        key={to}
+                        to={to}
+                        aria-current={pathname === to ? 'page' : isActive ? 'location' : undefined}
+                        onClick={onNavigate}
+                        className={cn(
+                            'flex items-center text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+                            styles.base,
+                            isActive ? styles.active : styles.inactive,
+                        )}
+                    >
+                        <Icon aria-hidden strokeWidth={1.8} className={mobile ? 'size-5' : 'size-[18px]'}/>
+                        <span>{label}</span>
+                    </Link>
+                );
+            })}
+        </nav>
+    );
+};
 
 const HeaderClock = () => {
     const [currentTime, setCurrentTime] = useState(() => new Date());
