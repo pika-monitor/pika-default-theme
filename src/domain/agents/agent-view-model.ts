@@ -20,7 +20,11 @@ export const isAgentTrafficNearLimit = (agent: AgentWithMetrics): boolean => {
     return Boolean(traffic?.enabled && traffic.limit > 0 && traffic.used / traffic.limit >= 0.8);
 };
 
-export const resourceLevel = (value: number) => value >= 90 ? 'danger' : value >= 75 ? 'warning' : 'normal';
+export const resourceLevel = (value: number) => {
+    // 与页面百分比的显示精度一致，避免 89.96% 显示为 90.0% 时仍为预警。
+    const displayed = Number(value.toFixed(1));
+    return displayed >= 90 ? 'danger' : displayed >= 75 ? 'warning' : 'normal';
+};
 
 export const matchesAgent = (agent: AgentWithMetrics, keyword: string) =>
     !keyword || [agent.name || agent.hostname, agent.os, ...(agent.tags ?? [])]

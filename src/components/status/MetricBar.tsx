@@ -20,7 +20,7 @@ interface MetricBarProps {
 
 export const MetricBar = ({type, value, label, icon: Icon, detail}: MetricBarProps) => {
     const safeValue = Number.isFinite(value) ? Math.max(0, Math.min(value ?? 0, 100)) : 0;
-    const {bar, text: textColor} = metricStyle(safeValue);
+    const {bar, text: textColor} = metricStyle(safeValue, true);
     const barColor = bar || metricColors[type];
     return (
         <div className="flex h-6 w-full items-center gap-1 tabular-nums text-xs" title={detail}>

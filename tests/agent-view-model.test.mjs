@@ -26,3 +26,15 @@ test('missing and offline metrics sort last in either direction', () => {
     }
     assert.ok(compareAgents({name: 'node2'}, {name: 'node10'}, {key: 'name', ascending: true}) < 0);
 });
+
+test('resource thresholds follow the percentage displayed to one decimal place', () => {
+    for (const [value, display, level] of [
+        [74.94, '74.9', 'normal'], [74.95, '75.0', 'warning'],
+        [89.94, '89.9', 'warning'], [89.95, '90.0', 'danger'],
+        [89.99, '90.0', 'danger'], [90, '90.0', 'danger'],
+    ]) {
+        assert.equal(value.toFixed(1), display);
+        assert.equal(resourceLevel(value), level);
+        assert.equal(hasAgentResourcePressure({status: 1, metrics: {disk: {usagePercent: value}}}), level === 'danger');
+    }
+});
