@@ -216,23 +216,23 @@ const ServerCard: FC<ServerCardProps> = ({server}) => {
                             </div>
                         </div>
                         {isOnline && netConn && (
-                            <div className="flex gap-3 text-xs tabular-nums">
-                            <span className="flex items-center gap-1">
-                                <Network className="w-3 h-3 shrink-0 text-success"/>
-                                <span
-                                    className="text-success">{netConn.established || 0}</span>
-                                <span className="text-content-secondary">ESTABLISHED</span>
-                            </span>
-                                <span className="flex items-center gap-1">
-                                <Network className="w-3 h-3 shrink-0 text-brand"/>
-                                <span className="text-brand">{netConn.listen || 0}</span>
-                                <span className="text-content-secondary">LISTEN</span>
-                            </span>
-                                <span className="flex items-center gap-1">
-                                <Network className="w-3 h-3 shrink-0 text-danger"/>
-                                <span className="text-danger">{netConn.closeWait || 0}</span>
-                                <span className="text-content-secondary">CLOSE_WAIT</span>
-                            </span>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums">
+                                <span className="flex items-center gap-1 whitespace-nowrap">
+                                    <Network className="w-3 h-3 shrink-0 text-success"/>
+                                    <span
+                                        className="text-success">{netConn.established || 0}</span>
+                                    <span className="text-content-secondary">ESTABLISHED</span>
+                                </span>
+                                <span className="flex items-center gap-1 whitespace-nowrap">
+                                    <Network className="w-3 h-3 shrink-0 text-brand"/>
+                                    <span className="text-brand">{netConn.listen || 0}</span>
+                                    <span className="text-content-secondary">LISTEN</span>
+                                </span>
+                                <span className="flex items-center gap-1 whitespace-nowrap">
+                                    <Network className="w-3 h-3 shrink-0 text-danger"/>
+                                    <span className="text-danger">{netConn.closeWait || 0}</span>
+                                    <span className="text-content-secondary">CLOSE_WAIT</span>
+                                </span>
                             </div>
                         )}
                         {traffic?.enabled && (
